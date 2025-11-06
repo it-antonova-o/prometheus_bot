@@ -57,6 +57,7 @@ type Config struct {
 	SplitMessageBytes   int    `yaml:"split_msg_byte"`
 	SendOnly            bool   `yaml:"send_only"`
 	DisableNotification bool   `yaml:"disable_notification"`
+	MessageDelayMs      int    `yaml:"message_delay_ms"`
 }
 
 /**
@@ -410,6 +411,10 @@ func main() {
 		cfg.SplitMessageBytes = 4000
 	}
 
+	if cfg.MessageDelayMs == 0 {
+		cfg.MessageDelayMs = 500 // Default 500ms delay between messages
+	}
+
 	if cfg.TemplatePath != "" {
 
 		tmpH = loadTemplate(cfg.TemplatePath)
@@ -462,6 +467,42 @@ func main() {
 	}
 }
 
+// sendMessageWithRetry sends a message with retry logic for rate limiting (429 errors)
+func sendMessageWithRetry(msg tgbotapi.MessageConfig, maxRetries int) (tgbotapi.Message, error) {
+	var sendmsg tgbotapi.Message
+	var err error
+	retryDelay := time.Second * 1 // Initial retry delay
+
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		sendmsg, err = bot.Send(msg)
+		if err == nil {
+			return sendmsg, nil
+		}
+
+		// Check if error is rate limit (429)
+		if strings.Contains(err.Error(), "Too Many Requests") || strings.Contains(err.Error(), "429") {
+			if attempt < maxRetries {
+				log.Printf("Rate limit hit (429), retrying in %v (attempt %d/%d)", retryDelay, attempt+1, maxRetries)
+				time.Sleep(retryDelay)
+				// Exponential backoff: double the delay for next attempt
+				retryDelay *= 2
+				// Cap maximum retry delay at 60 seconds
+				if retryDelay > time.Second*60 {
+					retryDelay = time.Second * 60
+				}
+				continue
+			}
+			log.Printf("Rate limit hit (429), max retries (%d) exceeded", maxRetries)
+			return sendmsg, err
+		}
+
+		// For other errors, return immediately
+		return sendmsg, err
+	}
+
+	return sendmsg, err
+}
+
 func GET_Handling(c *gin.Context) {
 	log.Printf("Received GET")
 	topicid := getID(c, "topicid")
@@ -474,7 +515,7 @@ func GET_Handling(c *gin.Context) {
 	if cfg.DisableNotification {
 		msg.DisableNotification = true
 	}
-	sendmsg, err := bot.Send(msg)
+	sendmsg, err := sendMessageWithRetry(msg, 3)
 	if err == nil {
 		c.String(http.StatusOK, msgtext)
 	} else {
@@ -634,7 +675,16 @@ func POST_Handling(c *gin.Context) {
 	} else {
 		msgtext = AlertFormatTemplate(alerts)
 	}
-	for _, subString := range SplitString(msgtext, cfg.SplitMessageBytes) {
+	
+	subStrings := SplitString(msgtext, cfg.SplitMessageBytes)
+	for i, subString := range subStrings {
+
+		// Add delay between messages (except for the first one)
+		if i > 0 && cfg.MessageDelayMs > 0 {
+			delay := time.Duration(cfg.MessageDelayMs) * time.Millisecond
+			log.Printf("Delaying %v before sending message %d/%d", delay, i+1, len(subStrings))
+			time.Sleep(delay)
+		}
 
 		sanitizedString := SanitizeMsg(subString)
 
@@ -652,7 +702,7 @@ func POST_Handling(c *gin.Context) {
 			msg.DisableNotification = true
 		}
 
-		sendmsg, err := bot.Send(msg)
+		sendmsg, err := sendMessageWithRetry(msg, 3)
 		if err == nil {
 			c.String(http.StatusOK, "telegram msg sent.")
 		} else {
@@ -662,11 +712,11 @@ func POST_Handling(c *gin.Context) {
 				"message": sendmsg,
 				"srcmsg":  fmt.Sprint(msgtext),
 			})
-			msg := tgbotapi.NewMessage(chatid, "Error sending message, checkout logs")
+			errorMsg := tgbotapi.NewMessage(chatid, "Error sending message, checkout logs")
 			if cfg.DisableNotification {
-				msg.DisableNotification = true
+				errorMsg.DisableNotification = true
 			}
-			bot.Send(msg)
+			sendMessageWithRetry(errorMsg, 3)
 		}
 	}
 

@@ -1,0 +1,38 @@
+# Prometheus Bot Configuration Example
+
+# Telegram bot token (required)
+# Get this from @BotFather on Telegram
+telegram_token: "YOUR_BOT_TOKEN_HERE"
+
+# Path to custom message template (optional)
+# If not specified, default formatting will be used
+template_path: "template.tmpl"
+
+# Timezone for date formatting in templates (required if using templates)
+# See: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+time_zone: "Europe/Rome"
+
+# Date/time output format (required if using str_FormatDate in templates)
+time_outdata: "02/01/2006 15:04:05"
+
+# Token used for splitting measure labels in templates (optional)
+split_token: "|"
+
+# Maximum message size in bytes before splitting (default: 4000)
+# Telegram has a limit of 4096 characters per message
+split_msg_byte: 4000
+
+# Use bot only for sending messages, disable interactive mode (optional)
+send_only: true
+
+# Disable notifications for sent messages (optional)
+disable_notification: false
+
+# Delay between consecutive messages in milliseconds (default: 500)
+# Helps avoid Telegram rate limiting (429 errors)
+# Recommended values:
+#   - 500-1000 for free accounts with frequent alerts
+#   - 300-500 for normal usage
+#   - 0 to disable (not recommended for batch alerts)
+message_delay_ms: 500
+

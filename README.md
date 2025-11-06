@@ -41,6 +41,7 @@ make
     time_zone: "Europe/Rome" # ONLY IF YOU USING TEMPLATE
     split_msg_byte: 4000
     send_only: true # use bot only to send messages.
+    message_delay_ms: 500 # delay between messages in milliseconds (default: 500)
     ```
 
 3. Run ```telegram_bot```. See ```prometheus_bot --help``` for command line options
@@ -70,6 +71,16 @@ If you want send messages to topic chat, append ```topic_id``` after ```chat_id`
   - send_resolved: True
     url: http://127.0.0.1:9087/alert/chat_id/topic_id
 ```
+
+### Handling Telegram Rate Limits
+
+The bot includes built-in protection against Telegram's rate limiting (429 errors):
+
+- **Configurable Delay**: Use `message_delay_ms` to add a delay between consecutive messages (default: 500ms)
+- **Automatic Retry**: When a 429 error occurs, the bot automatically retries with exponential backoff (1s, 2s, 4s, up to 60s)
+- **Maximum Retries**: The bot will retry up to 3 times before giving up
+
+For free Telegram accounts, it's recommended to keep the default `message_delay_ms: 500` or increase it if you frequently send large batches of alerts. You can set it to `0` to disable the delay if you have a paid account or rarely send multiple alerts.
 
 ## Test
 
@@ -108,6 +119,7 @@ template_path: "template.tmpl" # your template file name
 time_zone: "Europe/Rome" # your time zone check it out from WIKI
 split_token: "|" # token used for split measure label.
 disable_notification: true  # disable notification for messages.
+message_delay_ms: 500 # delay between messages in milliseconds to avoid rate limiting (default: 500)
 ```
 
 You can also pass template path with `-t` command line argument, it has higher priority than the config option.
